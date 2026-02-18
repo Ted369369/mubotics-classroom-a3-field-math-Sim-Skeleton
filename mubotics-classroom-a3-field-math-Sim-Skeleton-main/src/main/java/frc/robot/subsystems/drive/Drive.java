@@ -224,6 +224,26 @@ public class Drive extends SubsystemBase implements Vision.VisionConsumer {
 
         // Update gyro alert
         gyroDisconnectedAlert.set(!gyroInputs.connected && Constants.currentMode != Mode.SIM);
+        Pose2d currentPose = getPose();
+
+Logger.recordOutput("Drive/PoseMeters", currentPose);
+
+Logger.recordOutput(
+        "Drive/PoseFeet",
+        new Translation2d(
+                Meters.of(currentPose.getX()).in(Feet),
+                Meters.of(currentPose.getY()).in(Feet)));
+
+Logger.recordOutput(
+        "Drive/PoseInches",
+        new Translation2d(
+                Meters.of(currentPose.getX()).in(Inches),
+                Meters.of(currentPose.getY()).in(Inches)));
+
+Logger.recordOutput(
+        "Drive/HeadingDegrees",
+        currentPose.getRotation().getDegrees());
+
     }
 
     /**

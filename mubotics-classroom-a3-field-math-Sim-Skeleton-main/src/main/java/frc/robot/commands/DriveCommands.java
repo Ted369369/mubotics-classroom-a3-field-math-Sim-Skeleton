@@ -26,6 +26,7 @@ import edu.wpi.first.math.util.Units;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.DriverStation.Alliance;
 import edu.wpi.first.wpilibj.Timer;
+import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
 import frc.robot.subsystems.drive.Drive;
@@ -196,6 +197,68 @@ public class DriveCommands {
                         }));
     }
 
+    // NOTE: 改成使用原始 double 單位（公尺），減少對外部 units API 的依賴
+    public static Translation2d fieldVectorTo(
+            Pose2d currentPose, Pose2d targetPose, double toleranceMeters) {
+        Pose2d delta = targetPose.relativeTo(currentPose);
+        Translation2d translation = new Translation2d(delta.getX(), delta.getY());
+        double distance = translation.getNorm();
+        SmartDashboard.putNumber("Drive/TargetDeltaMeters", distance);
+
+        if (distance <= toleranceMeters) {
+            Translation2d zero = new Translation2d();
+            SmartDashboard.putNumber("Drive/TargetDirectionX", zero.getX());
+            SmartDashboard.putNumber("Drive/TargetDirectionY", zero.getY());
+            return zero;
+        }
+        Translation2d direction = translation.div(distance);
+        SmartDashboard.putNumber("Drive/TargetDirectionX", direction.getX());
+        SmartDashboard.putNumber("Drive/TargetDirectionY", direction.getY());
+        return direction;
+    }
+
+    // 使用 double toleranceMeters（公尺）與 double speedMetersPerSecond（公尺/秒）
+    public static Command driveTowardWaypoint(
+            Drive drive,
+            Supplier<Pose2d> targetSupplier,
+            double toleranceMeters,
+            double speedMetersPerSecond) {
+
+        return Commands.run(
+                () -> {
+
+                    Pose2d target = targetSupplier.get();
+
+                    Translation2d direction =
+                            fieldVectorTo(
+                                    drive.getPose(),
+                                    target,
+                                    toleranceMeters);
+
+                    drive.runVelocity(new ChassisSpeeds(
+                            direction.getX() * speedMetersPerSecond,
+                            direction.getY() * speedMetersPerSecond,
+                            0.0));
+
+                    SmartDashboard.putBoolean(
+                            "Drive/WaypointWithinTolerance",
+                            direction.getNorm() == 0.0);
+                },
+                drive)
+            .until(() ->
+                    fieldVectorTo(
+                            drive.getPose(),
+                            targetSupplier.get(),
+                            toleranceMeters).getNorm() == 0.0)
+            .withTimeout(3.0)
+            .finallyDo(() -> {
+                drive.stop();
+                SmartDashboard.putNumber(
+                        "Drive/WaypointCommandFinished",
+                        Timer.getFPGATimestamp());
+            });
+    }
+
     /** Measures the robot's wheel radius by spinning in a circle. */
     public static Command wheelRadiusCharacterization(Drive drive) {
         SlewRateLimiter limiter = new SlewRateLimiter(WHEEL_RADIUS_RAMP_RATE);
@@ -264,4 +327,5 @@ public class DriveCommands {
         Rotation2d lastAngle = new Rotation2d();
         double gyroDelta = 0.0;
     }
+
 }
